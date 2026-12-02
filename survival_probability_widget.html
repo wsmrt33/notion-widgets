@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>S_k(t) 生存概率交互可视化</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #f7f7f5;
+    --card-elev: #ffffff;
+    --fg: #37352f;
+    --muted: #787774;
+    --border: #e6e5e2;
+    --secondary: #efefec;
+    --primary: #2383e2;
+    --primary-fg: #ffffff;
+    --chart-1: #2383e2;
+    --chart-2: #0f7b6c;
+    --chart-3: #9065b0;
+    --chart-4: #d9730d;
+    --warn: #d9730d;
+    --accent: #e03e3e;
+    --radius: 8px;
+    --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #191919;
+      --card: #202020;
+      --card-elev: #262626;
+      --fg: #e6e6e4;
+      --muted: #9b9a97;
+      --border: #2f2f2f;
+      --secondary: #2c2c2c;
+      --primary: #529cca;
+      --primary-fg: #ffffff;
+      --chart-1: #529cca;
+      --chart-2: #4dab9a;
+      --chart-3: #9a6dd7;
+      --chart-4: #ffa344;
+      --warn: #ffa344;
+      --accent: #ff7369;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #191919;
+    --card: #202020;
+    --card-elev: #262626;
+    --fg: #e6e6e4;
+    --muted: #9b9a97;
+    --border: #2f2f2f;
+    --secondary: #2c2c2c;
+    --primary: #529cca;
+    --primary-fg: #ffffff;
+    --chart-1: #529cca;
+    --chart-2: #4dab9a;
+    --chart-3: #9a6dd7;
+    --chart-4: #ffa344;
+    --warn: #ffa344;
+    --accent: #ff7369;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .title-block {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .main-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  .formula-chip {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .theme-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--fg);
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .theme-btn:hover { background: var(--secondary); }
+
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 620px) {
+    .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .panel-title {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--fg);
+  }
+
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--secondary);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .panel-desc {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin: 0 0 8px 0;
+  }
+
+  .spec-wrap { width: 100%; height: 44px; margin-bottom: 6px; }
+  .chart-wrap { width: 100%; height: 122px; }
+  .live-canvas-wrap { width: 100%; height: 180px; }
+  .phasor-canvas-wrap { width: 100%; height: 180px; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 10px 0;
+  }
+
+  .btn-group {
+    display: inline-flex;
+    background: var(--secondary);
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .btn-group button {
+    font-family: inherit;
+    font-size: 12px;
+    border: none;
+    background: transparent;
+    color: var(--fg);
+    padding: 4px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0.78;
+    transition: opacity 0.15s, background 0.15s;
+  }
+  .btn-group button:hover { opacity: 1; }
+  .btn-group button.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    opacity: 1;
+    font-weight: 500;
+  }
+
+  .play-btn {
+    border: 1px solid var(--border);
+    background: var(--card-elev);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .play-btn:hover { background: var(--secondary); }
+
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 150px;
+  }
+
+  input[type="range"] {
+    flex: 1;
+    accent-color: var(--primary);
+    cursor: pointer;
+  }
+
+  .custom-bar {
+    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+    background: var(--card-elev);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .custom-bar.visible { display: grid; }
+  @media (max-width: 600px) {
+    .custom-bar.visible { grid-template-columns: 1fr; }
+  }
+
+  .param-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .param-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .param-label strong {
+    font-family: var(--font-mono);
+    color: var(--fg);
+    font-weight: 600;
+  }
+
+  select {
+    font-family: inherit;
+    font-size: 12px;
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 3px 6px;
+    cursor: pointer;
+  }
+
+  .interactive-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 12px;
+    align-items: center;
+  }
+  @media (max-width: 580px) {
+    .interactive-grid { grid-template-columns: 1fr; }
+  }
+
+  .mono { font-family: var(--font-mono); font-size: 11.5px; }
+
+  .legend-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 10px; height: 2.5px; border-radius: 1px; display: inline-block; }
+  .swatch-dash { width: 12px; height: 0; border-top: 1.5px dashed; display: inline-block; }
+
+  .phasor-box { display: flex; flex-direction: column; align-items: center; }
+  .readout {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .readout strong { color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <div class="title-block">
+      <h1 class="main-title">生存概率 S_k(t) 波形与相量直觉</h1>
+      <span class="formula-chip">S_k(t) = |∑ w_α e^(-i 2πc ε_α t)|²</span>
+    </div>
+    <button class="theme-btn" id="theme-toggle" title="切换浅色/深色主题">切换深/浅色</button>
+  </div>
+
+  <div class="grid-3">
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">A. 两态耦合 (R = 2)</span>
+        <span class="badge" id="base-a">S̄ = 0.50</span>
+      </div>
+      <p class="panel-desc">单差频余弦，严格周期拍频，无不可逆衰减</p>
+      <div class="spec-wrap"><canvas id="spec-a"></canvas></div>
+      <div class="chart-wrap"><canvas id="chart-a"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">B. 稀疏多态 (R = 7)</span>
+        <span class="badge" id="base-b">S̄ = 0.21</span>
+      </div>
+      <p class="panel-desc">初降后呈准周期起伏，存在明显部分回弹</p>
+      <div class="spec-wrap"><canvas id="spec-b"></canvas></div>
+      <div class="chart-wrap"><canvas id="chart-b"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">C. 密集能级 (R = 45)</span>
+        <span class="badge" id="base-c">S̄ = 0.04</span>
+      </div>
+      <p class="panel-desc">抛物线起步→近似指数退相干→低基线涨落</p>
+      <div class="spec-wrap"><canvas id="spec-c"></canvas></div>
+      <div class="chart-wrap"><canvas id="chart-c"></canvas></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <span class="panel-title">复平面相量叠加演示</span>
+      <span class="badge" id="live-stats">N_eff = 25.0 · S̄ = 0.04</span>
+    </div>
+
+    <div class="controls">
+      <div class="btn-group" id="mode-btns">
+        <button data-mode="a">R = 2</button>
+        <button data-mode="b">R = 7</button>
+        <button data-mode="c" class="active">R = 45</button>
+        <button data-mode="custom">自定义</button>
+      </div>
+      <button class="play-btn" id="play-btn">▶ 播放</button>
+      <div class="slider-row">
+        <span class="mono">t</span>
+        <input type="range" id="t-slider" min="0" max="1000" value="125" />
+        <span class="mono" id="t-label" style="min-width: 56px; text-align:right;">0.25 ps</span>
+      </div>
+    </div>
+
+    <div class="custom-bar" id="custom-bar">
+      <div class="param-item">
+        <div class="param-label"><span>参与态数 R</span><strong id="val-r">20</strong></div>
+        <input type="range" id="param-r" min="2" max="80" value="20" />
+      </div>
+      <div class="param-item">
+        <div class="param-label"><span>谱宽 Γ (cm⁻¹)</span><strong id="val-g">25</strong></div>
+        <input type="range" id="param-g" min="5" max="80" value="25" />
+      </div>
+      <div class="param-item">
+        <div class="param-label"><span>权重包络</span><strong id="val-shape">洛伦兹</strong></div>
+        <select id="param-shape">
+          <option value="lorentz">洛伦兹（近似指数衰减）</option>
+          <option value="gauss">高斯（高斯衰减）</option>
+          <option value="uniform">等权重（sinc² 振荡）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="interactive-grid">
+      <div>
+        <div class="live-canvas-wrap"><canvas id="live-chart"></canvas></div>
+        <div class="legend-row">
+          <span class="legend-item"><span class="swatch" id="leg-curve"></span>S_k(t)</span>
+          <span class="legend-item"><span class="swatch-dash" id="leg-base"></span>长时基线 ∑w_α²</span>
+          <span class="legend-item"><span class="swatch" id="leg-dot"></span>当前时刻 t</span>
+        </div>
+      </div>
+      <div class="phasor-box">
+        <div class="phasor-canvas-wrap"><canvas id="phasor-canvas"></canvas></div>
+        <div class="readout">
+          <span>|Z(t)| = <strong id="z-len">1.000</strong></span>
+          <span>S_k(t) = |Z|² = <strong id="z-sq">1.000</strong></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const C_CM_PS = 0.0299792458; // cm/ps
+
+  // Theme initialization (supports ?theme=light or ?theme=dark for Notion embeds)
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme === 'light' || urlTheme === 'dark') {
+    document.documentElement.setAttribute('data-theme', urlTheme);
+  }
+
+  function isDark() {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'dark') return true;
+    if (attr === 'light') return false;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
+
+  function updateThemeLabel() {
+    document.getElementById('theme-toggle').textContent = isDark() ? '☀ 浅色' : '☾ 深色';
+  }
+
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    document.documentElement.setAttribute('data-theme', isDark() ? 'light' : 'dark');
+    updateThemeLabel();
+    renderAll();
+  });
+
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (!document.documentElement.getAttribute('data-theme')) {
+        updateThemeLabel();
+        renderAll();
+      }
+    });
+  }
+
+  function normalize(arr) {
+    const s = arr.reduce((a, b) => a + b, 0);
+    return arr.map(v => v / s);
+  }
+
+  function mulberry32(seed) {
+    return function() {
+      let t = seed += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const caseA = { eps: [-22.5, 22.5], w: [0.55, 0.45], tMax: 2.0, colorVar: '--chart-1' };
+
+  const epsB = [-58, -31, -12, 0, 17, 36, 62];
+  const caseB = {
+    eps: epsB,
+    w: normalize(epsB.map(e => 1 / (1 + (e / 22) ** 2))),
+    tMax: 2.0,
+    colorVar: '--chart-2'
+  };
+
+  function buildSpectrum(R, gamma, shape, seed) {
+    const rng = mulberry32(seed);
+    const span = Math.max(gamma * 4.5, 40);
+    const eps = [];
+    for (let i = 0; i < R; i++) {
+      const base = R === 1 ? 0 : -span + (2 * span * i) / (R - 1);
+      const step = R > 1 ? (2 * span) / (R - 1) : 0;
+      const jitter = (rng() - 0.5) * step * 0.65;
+      eps.push(base + jitter);
+    }
+    let rawW;
+    if (shape === 'lorentz') {
+      rawW = eps.map(e => 1 / (1 + (e / gamma) ** 2));
+    } else if (shape === 'gauss') {
+      rawW = eps.map(e => Math.exp(-0.5 * (e / gamma) ** 2));
+    } else {
+      rawW = eps.map(e => Math.abs(e) <= gamma * 1.6 ? 1 : 0.02);
+    }
+    return { eps, w: normalize(rawW), tMax: 2.0, colorVar: '--chart-4' };
+  }
+
+  const caseC = buildSpectrum(45, 20, 'lorentz', 20261202);
+  caseC.colorVar = '--chart-3';
+
+  let customCase = buildSpectrum(20, 25, 'lorentz', 1337);
+  const cases = { a: caseA, b: caseB, c: caseC, custom: customCase };
+
+  function baseline(cs) {
+    return cs.w.reduce((acc, wi) => acc + wi * wi, 0);
+  }
+
+  function evalZ(cs, t) {
+    let re = 0, im = 0;
+    const factor = 2 * Math.PI * C_CM_PS * t;
+    for (let i = 0; i < cs.eps.length; i++) {
+      const ang = -factor * cs.eps[i];
+      re += cs.w[i] * Math.cos(ang);
+      im += cs.w[i] * Math.sin(ang);
+    }
+    return { re, im, s: re * re + im * im };
+  }
+
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function setupCanvas(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, w: rect.width, h: rect.height };
+  }
+
+  function drawSpectrum(canvasId, cs) {
+    const canvas = document.getElementById(canvasId);
+    const { ctx, w, h } = setupCanvas(canvas);
+    const col = cssVar(cs.colorVar);
+    const border = cssVar('--border');
+    const muted = cssVar('--muted');
+
+    ctx.clearRect(0, 0, w, h);
+    const padL = 24, padR = 8, padT = 5, padB = 13;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, padT + ph);
+    ctx.lineTo(padL + pw, padT + ph);
+    ctx.stroke();
+
+    const maxW = Math.max(...cs.w);
+    const minE = -120, maxE = 120;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = cs.eps.length > 20 ? 1.5 : 2.5;
+    for (let i = 0; i < cs.eps.length; i++) {
+      const x = padL + ((cs.eps[i] - minE) / (maxE - minE)) * pw;
+      const barH = (cs.w[i] / maxW) * (ph - 2);
+      ctx.beginPath();
+      ctx.moveTo(x, padT + ph);
+      ctx.lineTo(x, padT + ph - barH);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = muted;
+    ctx.font = '10px ' + cssVar('--font-mono');
+    ctx.textAlign = 'left';
+    ctx.fillText('w_α(ε)', 2, padT + 9);
+    ctx.textAlign = 'center';
+    ctx.fillText('Δε (cm⁻¹)', padL + pw / 2, h - 1);
+  }
+
+  function drawCurve(canvasId, cs, highlightT = null) {
+    const canvas = document.getElementById(canvasId);
+    const { ctx, w, h } = setupCanvas(canvas);
+    const col = cssVar(cs.colorVar);
+    const border = cssVar('--border');
+    const muted = cssVar('--muted');
+    const warn = cssVar('--warn');
+    const accent = cssVar('--accent');
+
+    ctx.clearRect(0, 0, w, h);
+    const padL = 26, padR = 8, padT = 8, padB = 18;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 0.8;
+    [0, 0.5, 1.0].forEach(val => {
+      const y = padT + (1 - val) * ph;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + pw, y);
+      ctx.stroke();
+
+      ctx.fillStyle = muted;
+      ctx.font = '10px ' + cssVar('--font-mono');
+      ctx.textAlign = 'right';
+      ctx.fillText(val.toFixed(1), padL - 4, y + 3);
+    });
+
+    const base = baseline(cs);
+    const yBase = padT + (1 - base) * ph;
+    ctx.save();
+    ctx.strokeStyle = warn;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padL, yBase);
+    ctx.lineTo(padL + pw, yBase);
+    ctx.stroke();
+    ctx.restore();
+
+    const N = 260;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const t = (cs.tMax * i) / N;
+      const s = evalZ(cs, t).s;
+      const x = padL + (i / N) * pw;
+      const y = padT + (1 - s) * ph;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    ctx.fillStyle = muted;
+    ctx.font = '10px ' + cssVar('--font-mono');
+    ctx.textAlign = 'left';
+    ctx.fillText('0', padL, h - 3);
+    ctx.textAlign = 'center';
+    ctx.fillText((cs.tMax / 2).toFixed(1) + ' ps', padL + pw / 2, h - 3);
+    ctx.textAlign = 'right';
+    ctx.fillText(cs.tMax.toFixed(1) + ' ps', padL + pw, h - 3);
+
+    if (highlightT !== null) {
+      const z = evalZ(cs, highlightT);
+      const x = padL + (highlightT / cs.tMax) * pw;
+      const y = padT + (1 - z.s) * ph;
+
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + ph);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawPhasors(cs, t) {
+    const canvas = document.getElementById('phasor-canvas');
+    const { ctx, w, h } = setupCanvas(canvas);
+    const col = cssVar(cs.colorVar);
+    const border = cssVar('--border');
+    const muted = cssVar('--muted');
+    const accent = cssVar('--accent');
+
+    ctx.clearRect(0, 0, w, h);
+    const cx = w / 2;
+    const cy = h / 2;
+    const radius = Math.min(w, h) * 0.42;
+
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx - radius - 6, cy);
+    ctx.lineTo(cx + radius + 6, cy);
+    ctx.moveTo(cx, cy - radius - 6);
+    ctx.lineTo(cx, cy + radius + 6);
+    ctx.stroke();
+
+    const factor = 2 * Math.PI * C_CM_PS * t;
+    let curRe = 0, curIm = 0;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = cs.eps.length > 20 ? 1.4 : 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    for (let i = 0; i < cs.eps.length; i++) {
+      const ang = -factor * cs.eps[i];
+      curRe += cs.w[i] * Math.cos(ang);
+      curIm += cs.w[i] * Math.sin(ang);
+      ctx.lineTo(cx + curRe * radius, cy - curIm * radius);
+    }
+    ctx.stroke();
+
+    const endX = cx + curRe * radius;
+    const endY = cy - curIm * radius;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(endX, endY, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = muted;
+    ctx.font = '10px ' + cssVar('--font-mono');
+    ctx.textAlign = 'left';
+    ctx.fillText('Re', cx + radius + 3, cy - 3);
+    ctx.fillText('Im', cx + 4, cy - radius + 4);
+
+    const len = Math.hypot(curRe, curIm);
+    document.getElementById('z-len').textContent = len.toFixed(3);
+    document.getElementById('z-sq').textContent = (len * len).toFixed(3);
+  }
+
+  let currentMode = 'c';
+  let currentT = 0.25;
+  let playing = false;
+  let rafId = null;
+  let lastTs = null;
+
+  function renderAll() {
+    document.getElementById('base-a').textContent = 'S̄ = ' + baseline(caseA).toFixed(2);
+    document.getElementById('base-b').textContent = 'S̄ = ' + baseline(caseB).toFixed(2);
+    document.getElementById('base-c').textContent = 'S̄ = ' + baseline(caseC).toFixed(2);
+
+    drawSpectrum('spec-a', caseA);
+    drawSpectrum('spec-b', caseB);
+    drawSpectrum('spec-c', caseC);
+    drawCurve('chart-a', caseA);
+    drawCurve('chart-b', caseB);
+    drawCurve('chart-c', caseC);
+
+    renderInteractive();
+  }
+
+  function renderInteractive() {
+    const cs = cases[currentMode];
+    const base = baseline(cs);
+    const neff = 1 / base;
+    document.getElementById('live-stats').textContent =
+      'N_eff = ' + neff.toFixed(1) + ' · S̄ = ' + base.toFixed(2);
+
+    document.getElementById('leg-curve').style.background = cssVar(cs.colorVar);
+    document.getElementById('leg-base').style.borderColor = cssVar('--warn');
+    document.getElementById('leg-dot').style.background = cssVar('--accent');
+    document.getElementById('t-label').textContent = currentT.toFixed(2) + ' ps';
+    document.getElementById('t-slider').value = Math.round((currentT / cs.tMax) * 1000);
+
+    drawCurve('live-chart', cs, currentT);
+    drawPhasors(cs, currentT);
+  }
+
+  function rebuildCustom() {
+    const R = Number(document.getElementById('param-r').value);
+    const G = Number(document.getElementById('param-g').value);
+    const shape = document.getElementById('param-shape').value;
+    document.getElementById('val-r').textContent = R;
+    document.getElementById('val-g').textContent = G;
+    const shapeNames = { lorentz: '洛伦兹', gauss: '高斯', uniform: '等权重' };
+    document.getElementById('val-shape').textContent = shapeNames[shape];
+
+    customCase = buildSpectrum(R, G, shape, 1337);
+    cases.custom = customCase;
+    renderInteractive();
+  }
+
+  document.getElementById('mode-btns').addEventListener('click', (e) => {
+    if (e.target.tagName !== 'BUTTON') return;
+    currentMode = e.target.dataset.mode;
+    document.querySelectorAll('#mode-btns button').forEach(b =>
+      b.classList.toggle('active', b.dataset.mode === currentMode)
+    );
+    document.getElementById('custom-bar').classList.toggle('visible', currentMode === 'custom');
+    renderInteractive();
+  });
+
+  document.getElementById('param-r').addEventListener('input', rebuildCustom);
+  document.getElementById('param-g').addEventListener('input', rebuildCustom);
+  document.getElementById('param-shape').addEventListener('change', rebuildCustom);
+
+  document.getElementById('t-slider').addEventListener('input', (e) => {
+    const cs = cases[currentMode];
+    currentT = (Number(e.target.value) / 1000) * cs.tMax;
+    renderInteractive();
+  });
+
+  const playBtn = document.getElementById('play-btn');
+  function tick(ts) {
+    if (!playing) return;
+    if (lastTs !== null) {
+      const dt = (ts - lastTs) / 1000;
+      const cs = cases[currentMode];
+      currentT = (currentT + dt * 0.35) % cs.tMax;
+      renderInteractive();
+    }
+    lastTs = ts;
+    rafId = requestAnimationFrame(tick);
+  }
+
+  playBtn.addEventListener('click', () => {
+    playing = !playing;
+    playBtn.textContent = playing ? '⏸ 暂停' : '▶ 播放';
+    lastTs = null;
+    if (playing) rafId = requestAnimationFrame(tick);
+    else if (rafId) cancelAnimationFrame(rafId);
+  });
+
+  window.addEventListener('resize', renderAll);
+  updateThemeLabel();
+  renderAll();
+})();
+</script>
+</body>
+</html>
